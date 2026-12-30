@@ -767,3 +767,25 @@ def test_charmm_5term_nucleic_with_op1_op2_has_integer_charge(tmp_path):
     res3_names = {parts[2] for parts in pqr_atoms if parts[4] == "3"}
     assert {"P", "OP1", "OP2", "O1P", "O2P"}.isdisjoint(res2_names)
     assert {"P", "OP1", "OP2"}.issubset(res3_names)
+
+
+def test_deuterium_is_read_as_hydrogen(tmp_path):
+    """Neutron structures name the hydrogens D, DA, DB2, and so on."""
+    text = (DATA_DIR / "1A1P.pdb").read_text(encoding="utf-8")
+    deuterated = []
+    for line in text.splitlines():
+        if line.startswith("ATOM") and line[76:78] == " H":
+            line = line[:12] + line[12:16].replace("H", "D", 1) + line[16:]
+            line = line[:76] + " D" + line[78:]
+        deuterated.append(line)
+    assert deuterated != text.splitlines()
+    atoms = []
+    for name, content in [("h", text), ("d", "\n".join(deuterated) + "\n")]:
+        pdb_path = tmp_path / f"{name}.pdb"
+        pdb_path.write_text(content, encoding="utf-8")
+        pqr_path = tmp_path / f"{name}.pqr"
+        main.run_pdb2pqr(["--ff=PARSE", pdb_path, pqr_path])
+        lines = pqr_path.read_text(encoding="utf-8").splitlines()
+        atoms.append([line for line in lines if line.startswith("ATOM")])
+    assert atoms[0]
+    assert atoms[0] == atoms[1]

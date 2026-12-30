@@ -127,6 +127,7 @@ class Biomolecule:
                 num_chains += 1
         for record in pdblist:
             if isinstance(record, (pdb.ATOM, pdb.HETATM)):
+                self.rename_deuterium(record)
                 if (
                     record.chain_id == ""
                     and num_chains > 1
@@ -203,6 +204,22 @@ class Biomolecule:
         for chain in self.chains:
             for residue in chain.residues:
                 self.residues.append(residue)
+
+    def rename_deuterium(self, atom):
+        """Give deuterium the name of the hydrogen that it replaces.
+
+        Neutron structures have atoms like DA and DB2.  They have the same
+        topology and charges as HA and HB2.
+
+        :param atom:  atom to rename
+        :type atom:  pdb.ATOM
+        """
+        if atom.element != "D" or not atom.name.startswith("D"):
+            return
+        reference = self.definition.map.get(atom.res_name)
+        if reference is not None and atom.name not in reference.map:
+            atom.name = "H" + atom.name[1:]
+            atom.element = "H"
 
     @property
     def num_missing_heavy(self):
