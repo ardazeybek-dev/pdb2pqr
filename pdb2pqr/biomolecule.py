@@ -1090,6 +1090,40 @@ class Biomolecule:
             )
             _LOGGER.warning(err)
 
+    def select_residue_type(self, residue, resname):
+        """Keep one residue type at a position with microheterogeneity.
+
+        Crystal structures can have different residue types as alternate
+        locations at one position, like SER and PRO at position 22 of 1CBN.
+        Keep the first type that has a definition, or else the first one.
+
+        :param residue:  a list of atoms at one position
+        :type residue:  list
+        :param resname:  the name of the residue
+        :type resname:  str
+        :return:  the list of atoms to use, and the name of their residue
+        :rtype:  ([Atom], str)
+        """
+        names = list(dict.fromkeys(atom.res_name for atom in residue))
+        if len(names) < 2 or all(atom.alt_loc == "" for atom in residue):
+            return residue, resname
+        resname = next(
+            (name for name in names if name in self.definition.map), names[0]
+        )
+        names.remove(resname)
+        _LOGGER.warning(
+            f"Multiple residue types found at {resname} {residue[0].chain_id} "
+            f"{residue[0].res_seq}{residue[0].ins_code}.  Ignoring "
+            f"{', '.join(names)}."
+        )
+        # Atoms without an alternate location belong to all the types.
+        residue = [
+            atom
+            for atom in residue
+            if atom.res_name == resname or atom.alt_loc == ""
+        ]
+        return residue, resname
+
     def create_residue(self, residue, resname):
         """Create a residue object.
 
@@ -1103,6 +1137,7 @@ class Biomolecule:
         :return:  the residue object
         :rtype:  Residue
         """
+        residue, resname = self.select_residue_type(residue, resname)
         if (resname not in self.definition.map) and (resname in RNA_MAPPING):
             resname = RNA_MAPPING[resname]
         try:

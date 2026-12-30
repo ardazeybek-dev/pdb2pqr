@@ -767,3 +767,31 @@ def test_charmm_5term_nucleic_with_op1_op2_has_integer_charge(tmp_path):
     res3_names = {parts[2] for parts in pqr_atoms if parts[4] == "3"}
     assert {"P", "OP1", "OP2", "O1P", "O2P"}.isdisjoint(res2_names)
     assert {"P", "OP1", "OP2"}.issubset(res3_names)
+
+
+@pytest.mark.parametrize(
+    "first_type, expected, side_chain",
+    [("PRO", "PRO", {"CB", "CG", "CD"}), ("UNK", "SER", {"CB", "OG"})],
+)
+def test_microheterogeneity_keeps_one_residue_type(
+    tmp_path, caplog, first_type, expected, side_chain
+):
+    """Position 22 of 1EJG is PRO or SER; their atoms must not be mixed.
+
+    The first type is kept, unless it has no definition.  The atom N has no
+    alternate location, so it belongs to both types.
+    """
+    text = (DATA_DIR / "1EJG_20-24.pdb").read_text(encoding="utf-8")
+    pdb_path = tmp_path / "in.pdb"
+    pdb_path.write_text(text.replace("PRO A", f"{first_type} A"))
+    pqr_path = tmp_path / "out.pqr"
+    with caplog.at_level(logging.WARNING, logger="pdb2pqr.biomolecule"):
+        main.run_pdb2pqr(["--ff=PARSE", pdb_path, pqr_path])
+    assert f"Multiple residue types found at {expected} A 22" in caplog.text
+    atoms = {
+        line[12:16].strip()
+        for line in pqr_path.read_text(encoding="utf-8").splitlines()
+        if line.startswith("ATOM") and line[17:26].split() == [expected, "22"]
+    }
+    heavy = {name for name in atoms if not name.startswith("H")}
+    assert heavy == {"N", "CA", "C", "O"} | side_chain
